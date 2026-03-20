@@ -1,0 +1,204 @@
+<script>
+
+// 🔥 FIREBASE CONFIG (OK to keep)
+const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_KEY",
+  authDomain: "raj-s-dashboard.firebaseapp.com",
+  projectId: "raj-s-dashboard"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+//////////////////////////
+// SECTIONS
+//////////////////////////
+
+const sections=["Research","People","Orgs","Academic","Startups","Applications"];
+const container=document.getElementById("container");
+
+sections.forEach(s=>{
+  container.innerHTML+=`
+  <div class="section">
+    <input value="${s}">
+    <button onclick="toggleCollapse(this)">⬇</button>
+    <div id="${s}"></div>
+    <button onclick="addCard('${s}')">+ Add</button>
+  </div>`;
+});
+
+//////////////////////////
+// ADD CARD
+//////////////////////////
+
+function addCard(section,data={}){
+  let div=document.getElementById(section);
+
+  let card=document.createElement("div");
+  card.className="card";
+
+  card.innerHTML=`
+    <span class="delete" onclick="this.parentElement.remove()">✖</span>
+    <button onclick="toggleCard(this)">🔽</button>
+
+    <input value="${data.title||''}" placeholder="Title">
+
+    <select>
+      <option>Not Started</option>
+      <option>In Progress</option>
+      <option>Done</option>
+    </select>
+
+    <select onchange="applyPriority(this)">
+      <option>Low</option>
+      <option>Medium</option>
+      <option>High</option>
+    </select>
+
+    <input type="datetime-local">
+    <input class="link" placeholder="Link">
+
+    <div class="actions">
+      <button class="action-btn" onclick="openLink(this)">🔗</button>
+      <button class="action-btn" onclick="addToCalendar(this)">📅</button>
+      <button class="action-btn" onclick="aiSuggest(this)">🤖</button>
+    </div>
+
+    <div class="next-steps"></div>
+    <button onclick="addStep(this)">+ Step</button>
+  `;
+
+  div.appendChild(card);
+}
+
+//////////////////////////
+// STEPS
+//////////////////////////
+
+function addStep(btn,text=""){
+  let c=btn.parentElement.querySelector(".next-steps");
+
+  let d=document.createElement("div");
+  d.innerHTML=`
+    <input value="${text}">
+    <button onclick="this.parentElement.remove()">✖</button>
+  `;
+  c.appendChild(d);
+}
+
+//////////////////////////
+// PRIORITY
+//////////////////////////
+
+function applyPriority(el){
+  let card=el.closest(".card");
+  card.classList.remove("high","medium","low");
+
+  if(el.value==="High") card.classList.add("high");
+  if(el.value==="Medium") card.classList.add("medium");
+  if(el.value==="Low") card.classList.add("low");
+}
+
+//////////////////////////
+// LINK
+//////////////////////////
+
+function openLink(btn){
+  let link=btn.closest(".card").querySelector(".link").value;
+  if(link) window.open(link);
+}
+
+//////////////////////////
+// GOOGLE CALENDAR
+//////////////////////////
+
+function addToCalendar(btn){
+  let c=btn.closest(".card");
+  let title=c.children[2].value;
+  let date=c.children[5].value;
+
+  if(!date){ alert("Add date"); return; }
+
+  let start=new Date(date).toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
+  let end=new Date(new Date(date).getTime()+3600000).toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
+
+  window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${start}/${end}`);
+}
+
+//////////////////////////
+// 🔥 AI SUGGEST (SAFE via backend)
+//////////////////////////
+
+async function aiSuggest(btn){
+  let title=btn.closest(".card").children[2].value;
+
+  let res=await fetch("/api/ai", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({
+      prompt:`Give 3 next steps for ${title}`
+    })
+  });
+
+  let data=await res.json();
+  let text=data.choices[0].message.content;
+
+  text.split("\n").forEach(s=>{
+    if(s.trim()) addStep(btn,s);
+  });
+}
+
+//////////////////////////
+// 🔥 AUTONOMY (FIXED)
+//////////////////////////
+
+async function runAutonomy(){
+
+  let tasks=[];
+
+  document.querySelectorAll(".card").forEach(c=>{
+    tasks.push({title:c.children[2].value});
+  });
+
+  let res=await fetch("/api/ai", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({
+      prompt:`Analyze tasks and tell what to do now: ${JSON.stringify(tasks)}`
+    })
+  });
+
+  let data=await res.json();
+  document.getElementById("aiPanel").innerText=data.choices[0].message.content;
+}
+
+//////////////////////////
+// UI
+//////////////////////////
+
+function toggleCard(btn){
+  btn.parentElement.classList.toggle("collapsed");
+}
+
+function toggleCollapse(btn){
+  btn.parentElement.classList.toggle("collapsed");
+}
+
+let focus=false;
+function toggleFocus(){focus=!focus;}
+
+document.addEventListener("mouseover",e=>{
+  if(!focus)return;
+  let sec=e.target.closest(".section");
+  if(sec){
+    document.querySelectorAll(".section").forEach(s=>s.classList.add("blur"));
+    sec.classList.remove("blur");
+  }
+});
+
+document.addEventListener("mouseout",()=>{
+  if(focus){
+    document.querySelectorAll(".section").forEach(s=>s.classList.remove("blur"));
+  }
+});
+
+</script>
